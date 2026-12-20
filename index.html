@@ -1,1 +1,230 @@
-<!doctype html><html lang="pt"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#183650"><title>CS Prospecting</title><link rel="manifest" href="manifest.json"><style>body{font:16px system-ui;background:#f2f5f8;color:#183650;margin:0}main{max-width:760px;margin:auto;padding:20px}section{background:white;border-radius:16px;padding:18px;margin:14px 0}button,input,textarea{font:inherit;max-width:100%;box-sizing:border-box}button{background:#183650;color:white;border:0;border-radius:9px;padding:12px;margin:5px 0;cursor:pointer}button:disabled{opacity:.5}input,textarea{padding:10px;border:1px solid #aab8c5;border-radius:8px;width:100%}textarea{height:100px}label{display:block;margin:10px 0}small{color:#526578}pre{white-space:pre-wrap;overflow-wrap:anywhere} .stats{display:flex;gap:18px;flex-wrap:wrap}.stats b{font-size:26px;display:block}details{margin:10px 0;border-bottom:1px solid #ddd;padding:8px}h1{margin-bottom:0}h2{font-size:19px}</style><main><h1>CS Prospecting</h1><p>Gestor de contactos e rascunhos · Protótipo 0.1</p><section><div class="stats" id="stats"></div></section><section><h2>1. Importar contactos ou textos</h2><p>CSV UTF-8 exportado do Excel. Colunas: Company, Email, Subject, Body. Company e Email são suficientes para contactos.</p><input id="file" type="file" accept=".csv,text/csv"><button id="sample">Carregar exemplo fictício</button><button id="export">Exportar contactos CSV</button><p id="importlog" role="status"></p></section><section><h2>2. Exclusões</h2><label>Endereços a excluir (um por linha)<textarea id="exclude"></textarea></label><button id="saveexclude">Guardar exclusões</button><p><small>Validação sintática e duplicados locais. Não verifica existência da caixa, DNS ou histórico Gmail.</small></p></section><section><h2>3. Gmail — teste individual</h2><label>ID de cliente OAuth Web da Google<input id="client" placeholder="…apps.googleusercontent.com"></label><button id="connect">Autorizar Gmail</button><p id="auth">Não ligado. Requer alojamento HTTPS e configuração OAuth.</p><label>Destinatário<input id="to" type="email"></label><label>Assunto<input id="subject"></label><label>Mensagem<textarea id="body"></textarea></label><button id="draft" disabled>Criar um rascunho de teste</button><p id="result" role="status"></p><small>Não existe função de envio. A autorização Google de composição permite tecnicamente outras operações; esta aplicação só chama drafts.create.</small></section><section><h2>4. Contactos guardados</h2><div id="rows"></div><button id="clear">Limpar dados locais</button></section></main><script src="app.js"></script><script src="https://accounts.google.com/gsi/client" async defer></script></html>
+<!doctype html><html lang="pt"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#183650"><title>CS Prospecting</title><style>body{font:16px system-ui;background:#f2f5f8;color:#183650;margin:0}main{max-width:760px;margin:auto;padding:20px}section{background:white;border-radius:16px;padding:18px;margin:14px 0}button,input,textarea{font:inherit;max-width:100%;box-sizing:border-box}button{background:#183650;color:white;border:0;border-radius:9px;padding:12px;margin:5px 0;cursor:pointer}button:disabled{opacity:.5}input,textarea{padding:10px;border:1px solid #aab8c5;border-radius:8px;width:100%}textarea{height:100px}label{display:block;margin:10px 0}small{color:#526578}pre{white-space:pre-wrap;overflow-wrap:anywhere} .stats{display:flex;gap:18px;flex-wrap:wrap}.stats b{font-size:26px;display:block}details{margin:10px 0;border-bottom:1px solid #ddd;padding:8px}h1{margin-bottom:0}h2{font-size:19px}</style><main><h1>CS Prospecting</h1><p>Gestor de contactos e rascunhos · Versão 0.4 · Beta</p><style>
+body{margin:0;background:#edf3f6;color:#122f43}main{padding:16px}h1{font-size:30px;letter-spacing:-1px}h2{margin-top:4px}section{border:1px solid #d5e0e5}button{background:#09695e;font-weight:600}button+button,#exit,#disconnect,#pause{background:#244961}input,textarea,select{font-size:16px;background:white;color:#183650}select{max-width:100%;padding:10px;border-radius:8px}summary{cursor:pointer;overflow-wrap:anywhere}#notice{position:sticky;top:0;background:#16384f;color:white;z-index:4;padding:12px;border-radius:10px;overflow-wrap:anywhere}#notice:empty{display:none}.stats{display:grid;grid-template-columns:1fr 1fr}.stats b{color:#08665b}small{line-height:1.55}button{min-height:44px}p{overflow-wrap:anywhere}label{line-height:1.6}input[type=file]{font-size:14px}button:disabled{opacity:.42}
+</style><p id="notice" role="status"></p>
+<section id="login"><h2>Acesso privado</h2><form id="form"><label>E-mail da aplicação<input type="email" id="mail" autocomplete="username" required></label><label>Palavra-passe da aplicação<input type="password" id="pass" autocomplete="current-password" required></label><button id="enter">Entrar</button></form><small>Use a conta criada em Authentication → Users. A sessão fica apenas em memória.</small></section>
+<div id="app" hidden><section><span id="who"></span><br><button id="reload">Atualizar</button> <button id="exit">Terminar sessão</button><hr><div class="stats" id="stats"></div></section><section><h2>Dados do iPhone</h2><p id="local">Verifique os dados da versão 0.3 antes de importar novos lotes.</p><button id="inspect">Verificar dados locais</button> <button id="migrate" disabled>Copiar para o Supabase</button><p><small>Abra no mesmo endereço e navegador da versão anterior. A cópia preserva os originais e ignora registos já existentes. Nenhum rascunho é criado durante a migração.</small></p><button id="backup">Cópia integral da nuvem · JSON</button></section><section><h2>1. Importar contactos ou textos</h2><p>Importe Excel XLSX diretamente ou CSV UTF-8. As folhas com cabeçalhos de e-mail reconhecidos são importadas. Os dados originais ficam associados ao contacto.</p><input id="file" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"><label>Registo de rascunhos da versão anterior (CSV)<input type="file" id="history" accept=".csv"></label><button id="export">Exportar contactos CSV</button><p id="importlog" role="status"></p></section><section><h2>2. Exclusões</h2><label>Novos endereços a excluir (um por linha)<textarea id="exclude"></textarea></label><button id="saveexclude">Adicionar exclusões</button><p><small>As exclusões são cumulativas. Não verifica existência da caixa, DNS ou histórico Gmail.</small></p></section><section><h2>3. Gmail — selecionar conta</h2><label>ID de cliente OAuth Web da Google<input id="client" placeholder="…apps.googleusercontent.com"></label><button id="connect">Autorizar Gmail</button><p id="auth">Não ligado. Requer alojamento HTTPS e configuração OAuth.</p><button id="disconnect">Desligar / trocar conta</button><label>Destinatário<input id="to" type="email"></label><label>Assunto<input id="subject"></label><label>Mensagem<textarea id="body"></textarea></label><button id="draft" disabled>Criar um rascunho de teste</button><p id="result" role="status"></p><small>Não existe função de envio. A autorização Google de composição permite tecnicamente outras operações; esta aplicação só chama drafts.create.</small></section><section><h2>4. Criar rascunhos em lote</h2><p>Importe um CSV ou XLSX com Email, Subject e Body personalizados. Apenas contactos com texto completo são elegíveis. Não gera textos nem envia mensagens.</p><label>Assinatura opcional (não repetir se já incluída)<textarea id="signature"></textarea></label><label>Frase de exclusão opcional<textarea id="optout"></textarea></label><button id="prefs">Guardar preferências</button><label>Máximo de rascunhos nesta execução<input id="limit" type="number" min="1" max="10000" value="100"></label><p id="queue"></p><button id="start" disabled>Criar / retomar lote</button> <button id="pause" disabled>Pausar</button><p id="progress" role="status"></p><button id="journal">Exportar registo CSV</button><p><small>Progresso guardado no Supabase. Uma operação sem confirmação fica bloqueada até revisão manual. O controlo abrange o histórico importado ou criado nesta conta. Mantenha a aplicação aberta.</small></p></section><section><h2>5. Contactos guardados</h2><input id="search" placeholder="Empresa, e-mail ou lote"><select id="filter"><option value="">Todos os estados</option><option>Texto pronto</option><option>Rascunho criado</option><option>Sem texto</option><option>Excluído</option><option>Rever</option></select><p id="page"></p><button id="prev">Anterior</button> <button id="next">Seguinte</button><div id="rows"></div></section></div></main><script>
+/* Native XLSX reader: ZIP central directory, XML, shared strings and hyperlinks. */
+async function readExcel(buffer){
+ const d=new DataView(buffer), bytes=new Uint8Array(buffer), u16=p=>d.getUint16(p,true),u32=p=>d.getUint32(p,true);let end=bytes.length-22;while(end>=Math.max(0,bytes.length-65557)&&u32(end)!==0x06054b50)end--;if(end<0||u32(end)!==0x06054b50)throw Error('Excel inválido ou protegido.');let p=u32(end+16), files=new Map();for(let i=0;i<u16(end+10);i++){if(u32(p)!==0x02014b50)throw Error('ZIP inválido');let n=u16(p+28),name=new TextDecoder().decode(bytes.slice(p+46,p+46+n));files.set(name,{method:u16(p+10),size:u32(p+20),plain:u32(p+24),offset:u32(p+42)});p+=46+n+u16(p+30)+u16(p+32)}
+ async function xml(name,optional=false){let f=files.get(name);if(!f){if(optional)return null;throw Error('Falta '+name)}if(f.plain>100000000)throw Error('Folha demasiado grande');let o=f.offset+30+u16(f.offset+26)+u16(f.offset+28),b=bytes.slice(o,o+f.size);if(f.method===8){if(typeof DecompressionStream==='undefined')throw Error('Atualize o Safari ou use Edge/Chrome.');b=new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())}else if(f.method!==0)throw Error('Compressão não suportada');let x=new DOMParser().parseFromString(new TextDecoder().decode(b),'application/xml');if(x.getElementsByTagName('parsererror').length)throw Error('XML inválido');return x}
+ const tags=(x,n)=>x?Array.from(x.getElementsByTagNameNS('*',n)):[], rel=x=>new Map(tags(x,'Relationship').map(a=>[a.getAttribute('Id'),a.getAttribute('Target')])), rid=a=>a.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')||a.getAttribute('r:id'), path=(base,target)=>new URL(target,'https://local.invalid/'+base).pathname.slice(1), txt=x=>tags(x,'t').map(t=>t.textContent).join('');let shared=tags(await xml('xl/sharedStrings.xml',true),'si').map(txt), wb=await xml('xl/workbook.xml'), wr=rel(await xml('xl/_rels/workbook.xml.rels')), sheets=[];
+ for(let s of tags(wb,'sheet')){let target=wr.get(rid(s));if(!target)continue;let file=path('xl/workbook.xml',target),x=await xml(file),i=file.lastIndexOf('/'),links=rel(await xml(file.slice(0,i+1)+'_rels/'+file.slice(i+1)+'.rels',true)), hm=new Map(tags(x,'hyperlink').map(a=>[a.getAttribute('ref'),links.get(rid(a))||a.getAttribute('location')||''])),rows=[];for(let row of tags(x,'row')){let values=[],urls=[];for(let c of tags(row,'c')){let ref=c.getAttribute('r')||'A1',col=0;for(let ch of ref.match(/^[A-Z]+/i)[0].toUpperCase())col=col*26+ch.charCodeAt(0)-64;let v=tags(c,'v')[0]?.textContent||'',type=c.getAttribute('t');values[col-1]=type==='s'?shared[Number(v)]||'':type==='inlineStr'?txt(c):v;urls[col-1]=hm.get(ref)||'';let formula=tags(c,'f')[0]?.textContent||'';if(/^HYPERLINK\(/i.test(formula)){let m=formula.match(/"([^"]+)"/);if(m)urls[col-1]=m[1]}}rows.push({values,urls})}sheets.push({name:s.getAttribute('name'),rows})}return sheets;
+}
+if(typeof module!=='undefined')module.exports={readExcel};
+
+</script><script>
+const headerKey=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const emailPattern=/[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi;
+function extractContacts(sheets){let out=[],skipped=0,used=0;for(let sheet of sheets){let hi=sheet.rows.findIndex(r=>r.values.some(v=>/^(email|emails|emailcomercialpublico|correioeletronico|emailaddress|contactemail|emailcomercial|enderecodeemail|emailpublico|emailgeral|emails?decontacto)$/.test(headerKey(v))));if(hi<0){skipped++;continue}used++;let h=sheet.rows[hi].values,k=h.map(headerKey),idx=(...a)=>k.findIndex(v=>a.includes(v)),ci=idx('company','empresa','name','nome','companyname','nomedaempresa'),si=idx('subject','assunto'),bi=idx('body','texto','mensagem'),ei=k.map((v,i)=>/email|correioeletronico/.test(v)&&!/fonte|source|url|status|estado/.test(v)?i:-1).filter(i=>i>=0);for(let row of sheet.rows.slice(hi+1)){let meta={};h.forEach((v,i)=>{if(v)meta[v]=row.values[i]||row.urls[i]||''});let addresses=new Set();for(let i of ei){for(let val of [row.values[i],row.urls[i]]){let t=String(val||'');if(/^mailto:/i.test(t))t=t.split('?')[0];for(let e of t.match(emailPattern)||[])addresses.add(e.toLowerCase())}}for(let url of row.urls){if(/^mailto:/i.test(url||''))for(let e of url.split('?')[0].match(emailPattern)||[])addresses.add(e.toLowerCase())}if(!addresses.size&&ei.some(i=>row.values[i])){let raw=String(row.values[ei[0]]||'').trim();if(raw)addresses.add(raw.toLowerCase())}for(let email of addresses)out.push({email,company:row.values[ci]||'',subject:row.values[si]||'',body:row.values[bi]||'',meta,sheet:sheet.name})}}if(!used)throw Error('Não encontrei uma folha com coluna de e-mail reconhecida.');return {out,skipped,used}}
+if(typeof module!=='undefined')module.exports={extractContacts};
+
+</script><script>
+'use strict';
+(()=>{
+const $=id=>document.getElementById(id),norm=s=>String(s||'').trim().toLowerCase(),valid=s=>/^[^\s@<>;,]+@[^\s@<>;,]+\.[^\s@<>;,]+$/.test(s)&&!/[\r\n]/.test(s)
+const url='https://kglkzzjdohgbbmohvkrf.supabase.co',key='sb_publishable_OUB4vQFR1yl8__dL_HyAvA_MH2kJ05u',msg=s=>$('notice').textContent=s
+let session,token='',account='',running=false,paused=false,records=[],excluded=new Set(),journal=new Map(),legacy,page=0,ready=false
+function parseCSV(s){s=s.replace(/^\uFEFF/,'');let delim=(s.split(/\r?\n/)[0].match(/;/g)||[]).length>(s.split(/\r?\n/)[0].match(/,/g)||[]).length?';':',';let rows=[],r=[],v='',q=false;for(let i=0;i<s.length;i++){let c=s[i];if(c==='"'){if(q&&s[i+1]==='"'){v+='"';i++}else q=!q}else if(!q&&c===delim){r.push(v);v=''}else if(!q&&(c==='\n'||c==='\r')){if(c==='\r'&&s[i+1]==='\n')i++;r.push(v);rows.push(r);r=[];v=''}else v+=c}if(q)throw Error('Aspas CSV não fechadas');if(v||r.length){r.push(v);rows.push(r)}return rows}
+$('connect').onclick=()=>{try{if(running)return; token='';account='';controls();let id=$('client').value.trim();localStorage.setItem('cs.oauth.client',id);if(!id)throw Error('Introduza o ID OAuth.');let tc=google.accounts.oauth2.initTokenClient({client_id:id,scope:'https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/userinfo.email',callback:async r=>{if(r.error){$('auth').textContent=r.error;return}try{let res=await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+r.access_token}});if(!res.ok)throw Error('Não foi possível confirmar a conta');let u=await res.json();if(!u.email)throw Error('Conta não identificada');token=r.access_token;account=norm(u.email);controls();$('auth').textContent='Ligado: '+u.email;controls()}catch(e){token='';$('draft').disabled=true;$('auth').textContent=e.message}},error_callback:e=>{$('auth').textContent=e.type}});tc.requestAccessToken({prompt:'select_account'})}catch(e){$('auth').textContent=e.message}};function b64(s){let bytes=new TextEncoder().encode(s),bin='';for(let b of bytes)bin+=String.fromCharCode(b);return btoa(bin)}
+
+function appendText(s,t){return t.trim()&&!norm(s).includes(norm(t))?s.trimEnd()+'\n\n'+t.trim():s}
+async function request(path,method='GET',body,prefer='',auth=false){
+ let headers={apikey:key,'Content-Type':'application/json'}
+ if(!auth)headers.Authorization='Bearer '+session.access_token
+ if(prefer)headers.Prefer=prefer
+ let res=await fetch(url+path,{method,headers,body:body?JSON.stringify(body):undefined,cache:'no-store',signal:AbortSignal.timeout(45000)})
+ let txt=await res.text(),v=txt?JSON.parse(txt):null
+ if(!res.ok)throw Error(res.status===409?'Registo já existente. Atualize antes de continuar.':v?.msg||v?.message||v?.error_description||'Erro '+res.status)
+ return v
+}
+async function db(path,...args){
+ if(session.expires_at<Date.now()/1000+90)session=await request('/auth/v1/token?grant_type=refresh_token','POST',{refresh_token:session.refresh_token},'',true)
+ return request('/rest/v1/'+path,...args)
+}
+async function list(t,fields='*'){
+ let rows=[],last=''
+ for(;;){
+ let a=await db(t+'?select='+fields+'&order=id.asc&limit=500'+(last?'&id=gt.'+last:''))
+ rows.push(...a);if(a.length<500)return rows;last=a.at(-1).id
+ }
+}
+function controls(){
+ for(let el of document.querySelectorAll('button,input,textarea,select'))el.disabled=running
+ $('pause').disabled=!running
+ $('migrate').disabled=running||!legacy
+ for(let k of ['draft','start'])$(k).disabled=running||!token||!ready
+}
+async function run(fn){
+ if(running)return
+ running=true;paused=false;controls();msg('A processar…')
+ try{await fn()}catch(e){msg('Interrompido. '+e.message)}finally{running=false;controls()}
+}
+function status(r){return excluded.has(r.email)?'Excluído':journal.has(r.email)?journal.get(r.email).status==='done'?'Rascunho criado':'Rever':r.status==='ready'?'Texto pronto':'Sem texto'}
+function draw(){
+ let arr=filtered(),n=arr.length;page=Math.max(0,Math.min(page,Math.ceil(n/40)-1))
+ $('page').textContent=n+' resultados · página '+(page+1)+' de '+Math.max(1,Math.ceil(n/40))
+ $('rows').replaceChildren()
+ for(let r of arr.slice(page*40,page*40+40)){
+ let d=document.createElement('details'),s=document.createElement('summary'),p=document.createElement('pre'),b=document.createElement('button')
+ s.textContent=(r.company||r.email)+' · '+status(r);p.textContent=r.email+'\n'+r.batch;b.textContent='Ver texto'
+ b.onclick=()=>run(async()=>{let [a]=await db('contacts?id=eq.'+r.id);p.textContent=[a.email,a.batch,a.subject,a.body].join('\n');if(status(r)==='Texto pronto'){ $('to').value=a.email;$('subject').value=a.subject;$('body').value=a.body;msg('Texto disponível na secção Gmail.')}else msg('Texto carregado.')})
+ d.append(s,p,b);$('rows').append(d)
+ }
+}
+function filtered(){let q=norm($('search').value),f=$('filter').value;return records.filter(r=>(!f||status(r)===f)&&(!q||norm([r.company,r.email,r.batch].join(' ')).includes(q)))}
+function render(){
+ let n=records.filter(r=>status(r)==='Texto pronto').length
+ $('stats').replaceChildren()
+ for(let [v,k] of [[records.length,'Contactos'],[n,'Textos prontos'],[excluded.size,'Exclusões'],[[...journal.values()].filter(r=>r.status==='done').length,'Rascunhos registados']]){
+ let d=document.createElement('div'),b=document.createElement('b');b.textContent=v;d.append(b,k);$('stats').append(d)}
+ $('queue').textContent=n+' textos prontos em todos os lotes. A criação em lote usa os filtros da secção 5.'
+ draw()
+}
+async function sync(){
+ ready=false
+ records=await list('contacts','id,email,company,batch,status')
+ excluded=new Set((await list('exclusions','id,email')).map(r=>norm(r.email)))
+ journal=new Map((await list('drafts','id,email,status')).map(r=>[norm(r.email),r]))
+ ready=true;render()
+}
+$('form').onsubmit=e=>{e.preventDefault();run(async()=>{
+ session=await request('/auth/v1/token?grant_type=password','POST',{email:$('mail').value.trim(),password:$('pass').value},'',true)
+ $('pass').value=''
+ let [a]=await db('settings?select=preferences')
+ for(let k of ['client','signature','optout','limit'])$(k).value=a?.preferences?.[k]??localStorage.getItem(k==='client'?'cs.oauth.client':'cs.pref.'+k)??$(k).value
+ await sync();$('who').textContent=session.user.email;$('login').hidden=true;$('app').hidden=false;msg('Ligado ao Supabase.')
+})}
+$('exit').onclick=()=>run(async()=>{try{await dbLogout()}finally{location.reload()}})
+async function dbLogout(){await request('/auth/v1/logout?scope=local','POST')}
+$('reload').onclick=()=>run(async()=>{await sync();msg('Dados atualizados.')})
+$('prefs').onclick=()=>run(async()=>{let preferences=Object.fromEntries(['signature','optout','limit','client'].map(k=>[k,$(k).value]));await db('settings','POST',{user_id:session.user.id,preferences},'resolution=merge-duplicates');msg('Preferências guardadas.')})
+$('disconnect').onclick=()=>{token=account='';$('auth').textContent='Gmail desligado.';controls()}
+$('search').oninput=$('filter').onchange=()=>{page=0;draw()}
+$('prev').onclick=()=>{page--;draw()};$('next').onclick=()=>{page++;draw()}
+async function uid(type,email){
+ let a=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode([session.user.id,type,norm(email)].join('|'))))
+ return Array.from(a.slice(0,16),x=>x.toString(16).padStart(2,'0')).join('').replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/,'$1-$2-$3-$4-$5')
+}
+async function put(t,rows){
+ for(let i=0;i<rows.length;i+=100){
+ msg(t+' · '+Math.min(rows.length,i+100)+' / '+rows.length)
+ let a=await Promise.all(rows.slice(i,i+100).map(async r=>({...r,id:await uid(t,r.email),user_id:session.user.id})))
+ await db(t,'POST',a,'resolution=ignore-duplicates,return=minimal')
+ }}
+async function history(j){
+ await put('drafts',Object.entries(j).filter(([e])=>valid(e)).map(([e,r])=>({email:norm(e),status:r.state||'uncertain',subject:r.subject||'',gmail_account:r.account||'',gmail_draft_id:r.id||null,error_message:r.error||null,created_at:isNaN(Date.parse(r.date))?new Date().toISOString():new Date(r.date).toISOString()})))
+}
+async function ingest(out,name){
+ let unique=new Map(),bad=0,blocked=0,updated=0
+ for(let r of out){
+ let email=norm(r.email)
+ if(!valid(email)){bad++;continue}
+ if(excluded.has(email)){blocked++;continue}
+ let metadata={...r.meta};for(let k of Object.keys(metadata))if(['body','texto','mensagem','subject','assunto','email','company'].includes(headerKey(k)))delete metadata[k]
+ let row={email,company:r.company||'',subject:r.subject||'',body:r.body||'',status:r.subject?.trim()&&r.body?.trim()?'ready':'empty',batch:name,metadata}
+ if(!unique.has(email)||unique.get(email).status==='empty')unique.set(email,row)
+ }
+ let old=new Map(records.map(r=>[r.email,r])),add=[]
+ for(let r of unique.values()){
+ let x=old.get(r.email)
+ if(!x)add.push(r)
+ else if(x.status==='empty'&&r.status==='ready'&&!journal.has(r.email)){
+ await db('contacts?id=eq.'+x.id+'&status=eq.empty','PATCH',{body:r.body,subject:r.subject,status:'ready',updated_at:new Date().toISOString()});updated++
+ }}
+ await put('contacts',add)
+ let duplicates=out.length-bad-blocked-add.length-updated
+ await db('imports','POST',{filename:name,batch:name,total:out.length,imported:add.length+updated,duplicates,excluded:blocked+bad})
+ await sync();msg(add.length+' novos · '+updated+' atualizados · '+duplicates+' repetidos · '+(bad+blocked)+' excluídos ou inválidos.')
+}
+$('file').onchange=()=>run(async()=>{
+ let f=$('file').files[0];$('file').value='';if(!f)return
+ let sheets=/\.xlsx$/i.test(f.name)?await readExcel(await f.arrayBuffer()):[{name:'CSV',rows:parseCSV(await f.text()).map(values=>({values,urls:[]}))}]
+ let {out}=extractContacts(sheets),j={}
+ for(let r of out){let state=norm(r.meta.Status);if(state==='rascunho criado'||state==='revisão necessária')j[r.email]={state:state==='rascunho criado'?'done':'uncertain',subject:r.subject}}
+ await history(j);await put('exclusions',out.filter(r=>valid(r.email)&&norm(r.meta.Status)==='excluído').map(r=>({email:r.email})))
+ await sync();await ingest(out,f.name)
+})
+$('history').onchange=()=>run(async()=>{
+ let f=$('history').files[0];$('history').value='';if(!f)return
+ let [h,...a]=parseCSV(await f.text());if(h.slice(0,4).join()!=='Email,Conta,Estado,ID')throw Error('Use o registo CSV da versão 0.3.')
+ await history(Object.fromEntries(a.map(([e,account,state,id,date,subject,error])=>[norm(e),{account,state,id,date,subject,error}])));await sync();msg('Registo importado.')
+})
+$('saveexclude').onclick=()=>run(async()=>{
+ let a=[...new Set($('exclude').value.split(/\n/).map(norm).filter(Boolean))]
+ if(!a.length||!a.every(valid))throw Error('Verifique os endereços.')
+ await put('exclusions',a.map(email=>({email})));await sync();$('exclude').value='';msg('Exclusões guardadas.')
+})
+$('inspect').onclick=()=>run(async()=>{
+ let a=JSON.parse(localStorage.getItem('cs.records')||'[]')
+ if(await indexedDB.databases?.().then(d=>d.some(x=>x.name==='cs-prospecting-v3'))!==false){
+ let db=await new Promise((ok,no)=>{let r=indexedDB.open('cs-prospecting-v3');r.onupgradeneeded=()=>r.transaction.abort();r.onsuccess=()=>ok(r.result);r.onerror=()=>r.error.name==='AbortError'?ok(null):no(r.error)})
+ if(db?.objectStoreNames.contains('data'))a=await new Promise((ok,no)=>{let r=db.transaction('data').objectStore('data').get('records');r.onsuccess=()=>ok(r.result||a);r.onerror=()=>no(r.error)})
+ db?.close()
+ }
+ let j=JSON.parse(localStorage.getItem('cs.journal.v3')||'{}'),x=JSON.parse(localStorage.getItem('cs.excluded')||'[]')
+ for(let r of a)if(r.draftId&&!j[r.email])j[r.email]={state:'done',id:r.draftId,subject:r.subject}
+ legacy=a.length||x.length||Object.keys(j).length?{a,j,x}:null
+ $('local').textContent=a.length+' contactos · '+Object.keys(j).length+' registos · '+x.length+' exclusões'
+ msg(legacy?'Confira as quantidades e a conta antes de copiar.':'Sem dados locais. Verifique o endereço e o navegador ou importe primeiro o registo CSV e depois os contactos.')
+})
+$('migrate').onclick=()=>run(async()=>{
+ if(!legacy||!confirm('Copiar dados locais para '+session.user.email+'?'))return msg('Cópia cancelada.')
+ let {a,j,x}=legacy
+ await put('exclusions',x.map(norm).filter(valid).map(email=>({email})));await history(j);await sync();await ingest(a,'Migração 0.3');legacy=null
+})
+function csv(rows){
+ let enc=s=>{s=String(s??'');return '"'+(/^[=+@-]/.test(s)?"'":'')+s.replaceAll('"','""')+'"'}
+ return '\uFEFF'+rows.map(a=>a.map(enc).join(',')).join('\r\n')
+}
+function download(name,data){
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:name.endsWith('csv')?'text/csv':'application/json'}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);msg('Exportação preparada. Guarde o ficheiro em local privado.')
+}
+$('export').onclick=()=>run(async()=>{await sync();download('contactos.csv',csv([['Company','Email','Subject','Body','Status','Batch'],...(await list('contacts')).map(r=>[r.company,r.email,r.subject,r.body,status(r),r.batch])]))})
+$('journal').onclick=()=>run(async()=>download('registo-rascunhos.csv',csv([['Email','Conta','Estado','ID','Data','Assunto','Erro'],...(await list('drafts')).map(r=>[r.email,r.gmail_account,r.status,r.gmail_draft_id,r.created_at,r.subject,r.error_message])])))
+$('backup').onclick=()=>run(async()=>{
+ let data={version:'0.4',date:new Date()}
+ for(let t of ['contacts','drafts','exclusions','imports','settings'])data[t]=t==='settings'?await db('settings'):await list(t)
+ download('CS-backup.json',JSON.stringify(data))
+})
+async function createOne(r,auth,owner,signature='',optout=''){
+ if(!valid(r.email)||!r.subject.trim()||/[\r\n]/.test(r.subject)||!r.body.trim())throw Error('Destinatário, assunto ou texto inválido.')
+ if(excluded.has(r.email)||journal.has(r.email))throw Error('Contacto excluído ou já registado.')
+  let body=appendText(appendText(r.body,signature),optout),sub=r.subject.trim();
+ let mime=`To: ${r.email}\r\nSubject: =?UTF-8?B?${b64(sub)}?=\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(body).match(/.{1,76}/g).join('\r\n')}`;
+ let raw=b64(mime).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+
+ let id=await uid('drafts',r.email),q='?select=id&email=eq.'+encodeURIComponent(r.email)
+ if((await db('exclusions'+q)).length||(await db('drafts'+q)).length)throw Error('Contacto já registado ou excluído. Atualize os dados.')
+ let rec={id,email:r.email,gmail_account:owner,subject:sub,status:'pending',batch:r.batch||''}
+ await db('drafts','POST',rec);journal.set(r.email,rec)
+ try{
+ let res=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/drafts',{method:'POST',headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},body:JSON.stringify({message:{raw}}),signal:AbortSignal.timeout(30000)})
+ let j=await res.json();if(!res.ok||!j.id)throw Error(j.error?.message||'Sem confirmação Gmail.')
+ let a=await db('drafts?id=eq.'+id,'PATCH',{status:'done',gmail_draft_id:j.id},'return=representation')
+ if(!a?.length)throw Error('Registo sem confirmação.')
+ journal.set(r.email,a[0])
+ }catch(e){throw Error(e.message+' Verifique o Gmail. O endereço fica bloqueado para evitar repetições.')}
+}
+$('pause').onclick=()=>{paused=true}
+async function draft(test){
+ let auth=token,owner=account,n=Number($('limit').value)
+ if(!auth||!Number.isInteger(n)||n<1||n>10000)throw Error('Verifique a conta Gmail e o limite.')
+ await sync()
+ let past=JSON.parse(localStorage.getItem('cs.journal.v3')||'{}')
+ if(Object.keys(past).some(e=>valid(norm(e))&&!journal.has(norm(e)))||JSON.parse(localStorage.getItem('cs.excluded')||'[]').some(e=>valid(norm(e))&&!excluded.has(norm(e))))throw Error('Copie primeiro o histórico e as exclusões em Dados do iPhone.')
+ let queue=test?[{email:norm($('to').value),subject:$('subject').value,body:$('body').value}]:filtered().filter(r=>status(r)==='Texto pronto').slice(0,n)
+ if(!queue.length)return msg('Sem contactos elegíveis.')
+ if(!confirm('Criar '+queue.length+' rascunho(s) em '+owner+'? Primeiro destinatário: '+queue[0].email+'. Sem envio.'))return msg('Operação cancelada.')
+ let count=0
+ try{for(let r of queue){
+ if(paused)break
+ let a=test?r:(await db('contacts?id=eq.'+r.id))[0]
+ await createOne(a,auth,owner,test?'':$('signature').value,test?'':$('optout').value)
+ msg('Rascunhos confirmados · '+(++count)+' / '+queue.length)
+ }}finally{render()}
+}
+$('start').onclick=()=>run(()=>draft(false));$('draft').onclick=()=>run(()=>draft(true))
+controls()
+})()
+
+</script><script src="https://accounts.google.com/gsi/client" async defer></script></html>
